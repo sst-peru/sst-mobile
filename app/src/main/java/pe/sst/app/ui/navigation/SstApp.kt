@@ -1,64 +1,68 @@
 package pe.sst.app.ui.navigation
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import android.net.Uri
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import pe.sst.app.AppContainer
 import pe.sst.app.feature.auth.LoginScreen
 import pe.sst.app.feature.reports.NewReportScreen
-import pe.sst.app.feature.reports.ReportListScreen
-
-object Routes {
-    const val LOGIN = "login"
-    const val LIST = "reportes"
-    const val NEW = "reportes/nuevo"
-}
+import pe.sst.app.feature.workspace.*
+import pe.sst.app.sync.ReportSyncWorker
 
 @Composable
 fun SstApp(container: AppContainer) {
-    val navController = rememberNavController()
-    var start by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(Unit) {
-        start = if (container.authRepository.isLoggedIn()) Routes.LIST else Routes.LOGIN
-    }
-
-    val startDestination = start ?: return
-
-    NavHost(navController = navController, startDestination = startDestination) {
-        composable(Routes.LOGIN) {
-            LoginScreen(
-                container = container,
-                onLoggedIn = {
-                    navController.navigate(Routes.LIST) {
-                        popUpTo(Routes.LOGIN) { inclusive = true }
-                    }
-                },
-            )
+    val signedIn by container.tokenStore.session.collectAsState(initial = null)
+    val context = LocalContext.current
+    if (signedIn == null) { Loading(); return }
+    // Recreate the entire back stack on login/logout, including expired refresh tokens.
+    key(signedIn) {
+        val nav = rememberNavController()
+        val back: () -> Unit = { nav.popBackStack(); Unit }
+        LaunchedEffect(signedIn) {
+            if (signedIn == true) {
+                ReportSyncWorker.enqueue(context)
+                container.authRepository.refreshVariant()
+            }
         }
-        composable(Routes.LIST) {
-            ReportListScreen(
-                container = container,
-                onNewReport = { navController.navigate(Routes.NEW) },
-                onLogout = {
-                    navController.navigate(Routes.LOGIN) {
-                        popUpTo(Routes.LIST) { inclusive = true }
-                    }
-                },
-            )
-        }
-        composable(Routes.NEW) {
-            NewReportScreen(
-                container = container,
-                onDone = { navController.popBackStack() },
-                onCancel = { navController.popBackStack() },
-            )
+        NavHost(navController = nav, startDestination = if (signedIn == true) "home" else "login") {
+            composable("login") { LoginScreen(container, onLoggedIn = {}, onRegister = { nav.navigate("register") }) }
+            composable("register") { RegisterScreen(container, back) }
+            composable("home") {
+                HomeScreen(container, onResource = { nav.navigate("resources/$it") }, onMetrics = { nav.navigate("metrics") }, onProfile = { nav.navigate("profile") }, onNewReport = { nav.navigate("new-report") })
+            }
+            composable("new-report") { NewReportScreen(container, onDone = back, onCancel = back) }
+            composable("metrics") { MetricsScreen(container, back) }
+            composable("profile") { ProfileScreen(container, back) }
+            composable("resources/{resource}") { entry ->
+                val resource = ResourceCatalog.get(entry.arguments?.getString("resource")!!)
+                ResourceListScreen(container, resource, back,
+                    onOpen = { nav.navigate("detail/${resource.key}/${Uri.encode(it)}") },
+                    onCreate = { nav.navigate(if (resource.key == "reports") "new-report" else "create/${resource.key}") })
+            }
+            composable("create/{resource}") { entry ->
+                ResourceEditScreen(container, ResourceCatalog.get(entry.arguments?.getString("resource")!!), null, back, back)
+            }
+            composable("detail/{resource}/{id}") { entry ->
+                val key = entry.arguments?.getString("resource")!!
+                val id = entry.arguments?.getString("id")!!
+                ResourceDetailScreen(container, ResourceCatalog.get(key), id, back,
+                    onEdit = { nav.navigate("edit/$key/${Uri.encode(id)}") },
+                    onResults = { nav.navigate("results/${Uri.encode(id)}") },
+                    onComplete = { nav.navigate("complete/${Uri.encode(id)}") })
+            }
+            composable("edit/{resource}/{id}") { entry ->
+                val key = entry.arguments?.getString("resource")!!
+                ResourceEditScreen(container, ResourceCatalog.get(key), entry.arguments?.getString("id"), back,
+                    onSaved = {
+                        // An experiment key can change; return to its collection after editing.
+                        if (key == "experiments") nav.popBackStack("resources/$key", false) else nav.popBackStack()
+                    })
+            }
+            composable("results/{key}") { entry -> ExperimentResultsScreen(container, entry.arguments?.getString("key")!!, back) }
+            composable("complete/{id}") { entry -> CompleteInspectionScreen(container, entry.arguments?.getString("id")!!, back, back) }
         }
     }
 }

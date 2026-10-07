@@ -12,7 +12,9 @@ data class LoginResponse(
 
 data class RefreshRequest(val refresh: String)
 
-data class RefreshResponse(val access: String)
+data class RefreshResponse(val access: String, val refresh: String?)
+
+data class VerifyRequest(val token: String)
 
 data class UserDto(
     val id: Int,
@@ -23,6 +25,10 @@ data class UserDto(
     @SerializedName("company_name") val companyName: String?,
     val area: Int?,
     @SerializedName("area_name") val areaName: String?,
+    val email: String? = null,
+    val dni: String? = null,
+    val phone: String? = null,
+    val company: Int? = null,
 )
 
 data class AreaDto(val id: Int, val name: String)

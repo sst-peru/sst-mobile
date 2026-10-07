@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 
 private val Context.dataStore by preferencesDataStore(name = "sst_session")
@@ -17,13 +18,47 @@ class TokenStore(private val context: Context) {
 
     private val accessKey = stringPreferencesKey("access")
     private val refreshKey = stringPreferencesKey("refresh")
+    private val userKey = stringPreferencesKey("user_id")
+    val userIds = context.dataStore.data.map { it[userKey]?.toIntOrNull() }
+    val session = context.dataStore.data.map { it[accessKey] != null }
+
+    suspend fun saveUser(id: Int, expectedAccess: String?) {
+        context.dataStore.edit { if (it[accessKey] == expectedAccess && expectedAccess != null) it[userKey] = id.toString() }
+    }
+    data class Snapshot(val access: String?, val refresh: String?, val userId: Int?)
+    suspend fun snapshot(): Snapshot = context.dataStore.data.first().let {
+        Snapshot(it[accessKey], it[refreshKey], it[userKey]?.toIntOrNull())
+    }
+    suspend fun clearIfAccess(access: String) {
+        context.dataStore.edit { if (it[accessKey] == access) it.clear() }
+    }
+    suspend fun userId(): Int? = context.dataStore.data.first()[userKey]?.toIntOrNull()
+
     private val variantKey = stringPreferencesKey("form_variant")
 
-    suspend fun save(access: String, refresh: String? = null) {
+    suspend fun startSession(access: String, refresh: String, userId: Int) {
         context.dataStore.edit { prefs ->
+            prefs.clear()
             prefs[accessKey] = access
-            if (refresh != null) prefs[refreshKey] = refresh
+            prefs[refreshKey] = refresh
+            prefs[userKey] = userId.toString()
         }
+    }
+
+    suspend fun renew(expectedRefresh: String, access: String, refresh: String?): Boolean {
+        var updated = false
+        context.dataStore.edit { prefs ->
+            if (prefs[refreshKey] == expectedRefresh) {
+                prefs[accessKey] = access
+                if (refresh != null) prefs[refreshKey] = refresh
+                updated = true
+            }
+        }
+        return updated
+    }
+
+    suspend fun clearIfRefresh(refresh: String) {
+        context.dataStore.edit { if (it[refreshKey] == refresh) it.clear() }
     }
 
     suspend fun saveVariant(variant: String) {

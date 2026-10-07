@@ -36,6 +36,8 @@ fun LongReportForm(
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)
     ) {
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        state.catalogError?.let { Text("Catálogos no disponibles. $it", color = MaterialTheme.colorScheme.error) }
         Text("Nuevo reporte", style = MaterialTheme.typography.headlineSmall)
         Text(
             "Complete todos los campos",

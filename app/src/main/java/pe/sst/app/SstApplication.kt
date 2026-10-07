@@ -7,6 +7,7 @@ import pe.sst.app.data.local.TokenStore
 import pe.sst.app.data.remote.ApiClient
 import pe.sst.app.data.repository.AuthRepository
 import pe.sst.app.data.repository.ReportRepository
+import pe.sst.app.data.repository.WorkspaceRepository
 import pe.sst.app.sync.ReportSyncWorker
 
 /**
@@ -17,12 +18,18 @@ class AppContainer(application: Application) {
 
     private val database = Room.databaseBuilder(
         application, SstDatabase::class.java, "sst.db"
-    ).build()
+    ).addMigrations(object : androidx.room.migration.Migration(1, 2) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE pending_reports ADD COLUMN ownerId INTEGER NOT NULL DEFAULT -1")
+            db.execSQL("ALTER TABLE pending_reports ADD COLUMN retryable INTEGER NOT NULL DEFAULT 1")
+        }
+    }).build()
 
     val tokenStore = TokenStore(application)
     private val api = ApiClient.create(tokenStore)
 
-    val reportRepository = ReportRepository(api, database.pendingReports())
+    val reportRepository = ReportRepository(api, database.pendingReports(), tokenStore)
+    val workspaceRepository = WorkspaceRepository(api)
     val authRepository = AuthRepository(api, tokenStore)
 }
 

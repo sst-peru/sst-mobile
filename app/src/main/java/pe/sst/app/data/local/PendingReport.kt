@@ -31,6 +31,8 @@ data class PendingReport(
     val attempts: Int = 0,
     val lastError: String? = null,
     val uploaded: Boolean = false,
+    @androidx.room.ColumnInfo(defaultValue = "-1") val ownerId: Int = -1,
+    @androidx.room.ColumnInfo(defaultValue = "1") val retryable: Boolean = true,
 )
 
 @Dao
@@ -39,23 +41,31 @@ interface PendingReportDao {
     @Insert
     suspend fun insert(report: PendingReport)
 
-    @Query("SELECT * FROM pending_reports WHERE uploaded = 0 ORDER BY occurredAtIso")
-    suspend fun pending(): List<PendingReport>
+    @Query("SELECT * FROM pending_reports WHERE uploaded = 0 AND ownerId = :ownerId AND retryable = 1 ORDER BY occurredAtIso")
+    suspend fun pending(ownerId: Int): List<PendingReport>
 
-    @Query("SELECT * FROM pending_reports ORDER BY occurredAtIso DESC")
-    fun observeAll(): Flow<List<PendingReport>>
+    @Query("SELECT * FROM pending_reports WHERE ownerId = :ownerId ORDER BY occurredAtIso DESC")
+    fun observeAll(ownerId: Int): Flow<List<PendingReport>>
 
-    @Query("SELECT COUNT(*) FROM pending_reports WHERE uploaded = 0")
-    fun observePendingCount(): Flow<Int>
+    @Query("SELECT COUNT(*) FROM pending_reports WHERE uploaded = 0 AND ownerId = :ownerId")
+    fun observePendingCount(ownerId: Int): Flow<Int>
 
     @Query("UPDATE pending_reports SET uploaded = 1 WHERE clientUuid = :uuid")
     suspend fun markUploaded(uuid: String)
 
-    @Query("UPDATE pending_reports SET attempts = attempts + 1, lastError = :error WHERE clientUuid = :uuid")
-    suspend fun markFailed(uuid: String, error: String?)
+    @Query("UPDATE pending_reports SET attempts = attempts + 1, lastError = :error, retryable = :retryable WHERE clientUuid = :uuid")
+    suspend fun markFailed(uuid: String, error: String?, retryable: Boolean)
+    @Query("SELECT COUNT(*) FROM pending_reports WHERE ownerId = -1 AND uploaded = 0")
+    fun observeLegacyCount(): Flow<Int>
+
+    @Query("UPDATE pending_reports SET ownerId = :ownerId WHERE ownerId = -1 AND uploaded = 0")
+    suspend fun claimLegacy(ownerId: Int)
+
+    @Query("UPDATE pending_reports SET retryable = 1, lastError = NULL WHERE ownerId = :ownerId AND uploaded = 0")
+    suspend fun retry(ownerId: Int)
 }
 
-@Database(entities = [PendingReport::class], version = 1)
+@Database(entities = [PendingReport::class], version = 2)
 abstract class SstDatabase : RoomDatabase() {
     abstract fun pendingReports(): PendingReportDao
 }

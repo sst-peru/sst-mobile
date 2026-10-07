@@ -2,6 +2,10 @@
 
 package pe.sst.app.feature.reports
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,9 +43,11 @@ fun QuickReportForm(
     viewModel: NewReportViewModel,
     onCancel: () -> Unit,
 ) {
-    var step by remember { mutableIntStateOf(1) }
+    var step by rememberSaveable { mutableIntStateOf(1) }
 
     Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        state.catalogError?.let { Text("Catálogos no disponibles. $it", color = MaterialTheme.colorScheme.error) }
         Text("Paso $step de 3", style = MaterialTheme.typography.labelMedium)
 
         when (step) {
@@ -81,7 +87,7 @@ fun QuickReportForm(
                 }
             }
 
-            3 -> {
+            3 -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Text(
                     "Una foto y listo",
                     style = MaterialTheme.typography.headlineSmall,
@@ -93,7 +99,7 @@ fun QuickReportForm(
                     onLocation = viewModel::onLocation,
                 )
                 Text("¿Qué tan grave es?", modifier = Modifier.padding(top = 20.dp, bottom = 6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("BAJA", "MEDIA", "ALTA", "CRITICA").forEach { level ->
                         FilterChip(
                             selected = state.severity == level,

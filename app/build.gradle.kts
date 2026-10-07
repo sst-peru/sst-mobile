@@ -1,7 +1,14 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+}
+
+val apiBaseUrl = providers.gradleProperty("apiBaseUrl")
+    .orElse("http://10.0.2.2:8000/api/v1/").get()
+require(apiBaseUrl.endsWith("/") && (apiBaseUrl.startsWith("http://") || apiBaseUrl.startsWith("https://"))) {
+    "apiBaseUrl debe ser una URL HTTP(S) con barra final."
 }
 
 android {
@@ -16,7 +23,7 @@ android {
         versionName = "0.1.0"
 
         // 10.0.2.2 es la IP con la que el emulador ve el localhost de tu PC.
-        buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8000/api/v1/\"")
+        buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
     }
 
     buildTypes {

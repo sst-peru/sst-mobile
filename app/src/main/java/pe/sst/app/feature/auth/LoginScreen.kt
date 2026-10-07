@@ -1,10 +1,16 @@
 package pe.sst.app.feature.auth
 
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import pe.sst.app.data.remote.userMessage
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +30,7 @@ import kotlinx.coroutines.launch
 import pe.sst.app.AppContainer
 
 @Composable
-fun LoginScreen(container: AppContainer, onLoggedIn: () -> Unit) {
+fun LoginScreen(container: AppContainer, onLoggedIn: () -> Unit, onRegister: () -> Unit) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -32,7 +38,7 @@ fun LoginScreen(container: AppContainer, onLoggedIn: () -> Unit) {
     val scope = rememberCoroutineScope()
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
+        modifier = Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -75,7 +81,7 @@ fun LoginScreen(container: AppContainer, onLoggedIn: () -> Unit) {
                 scope.launch {
                     runCatching { container.authRepository.login(username.trim(), password) }
                         .onSuccess { onLoggedIn() }
-                        .onFailure { error = "Usuario o contraseña incorrectos." }
+                        .onFailure { error = it.userMessage() }
                     loading = false
                 }
             },
@@ -85,5 +91,6 @@ fun LoginScreen(container: AppContainer, onLoggedIn: () -> Unit) {
             if (loading) CircularProgressIndicator(modifier = Modifier.padding(4.dp))
             else Text("Ingresar")
         }
+        TextButton(onClick = onRegister, enabled = !loading) { Text("Crear cuenta") }
     }
 }

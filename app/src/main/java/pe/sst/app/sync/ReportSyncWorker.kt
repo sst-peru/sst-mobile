@@ -27,6 +27,7 @@ class ReportSyncWorker(
         return try {
             if (repository.syncPending()) Result.success() else Result.retry()
         } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
             Result.retry()
         }
     }

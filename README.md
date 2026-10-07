@@ -15,10 +15,13 @@ Kotlin 2.0 · Jetpack Compose (Material 3) · Retrofit + Gson · Room · WorkMan
 3. Corre la app en un emulador (API 26+) y entra con `operario1` / `demo12345`.
 4. `bash scripts/setup-hooks.sh` para activar la validación de commits.
 
-El `API_BASE_URL` está en `app/build.gradle.kts` como `http://10.0.2.2:8000/api/v1/`:
-**10.0.2.2 es la dirección con la que el emulador ve el localhost de tu PC.** En un celular
-físico, cámbialo por la IP de tu PC en la red (`http://192.168.x.x:8000/api/v1/`), agrégala a
-`ALLOWED_HOSTS` en el `.env` del API y revisa `network_security_config.xml`.
+La URL por defecto es `http://10.0.2.2:8000/api/v1/`. Para cambiarla define
+`apiBaseUrl` en las propiedades de Gradle (o usa `-PapiBaseUrl=...` al compilar).
+En un celular físico usa la IP de tu PC y agrégala a `ALLOWED_HOSTS` del backend.
+HTTP se permite solo en debug; configura una URL HTTPS para release.
+
+La app incluye reportes, IPERC, EPP, inspecciones, áreas, categorías, experimentos,
+indicadores, registro y perfil. Consulta la [cobertura y validación manual](docs/INTEGRACION_API.md).
 
 ## Estructura
 
@@ -29,11 +32,12 @@ app/src/main/java/pe/sst/app/
 ├── data/
 │   ├── remote/                Retrofit: ApiService, DTOs, AuthInterceptor, ApiClient
 │   ├── local/                 Room (cola de reportes) y DataStore (tokens, variante A/B)
-│   └── repository/            AuthRepository, ReportRepository
+│   └── repository/            AuthRepository, ReportRepository, WorkspaceRepository
 ├── sync/ReportSyncWorker.kt   sube la cola cuando vuelve la red
 ├── feature/
-│   ├── auth/                  login
-│   └── reports/               lista, formulario rápido, formulario largo, foto + GPS
+│   ├── auth/                  login y registro
+│   ├── reports/               formularios rápido/largo, foto y GPS
+│   └── workspace/             módulos, listados, detalle, formularios, métricas y perfil
 └── ui/                        tema y navegación
 ```
 
@@ -60,14 +64,12 @@ entrar, de modo que el experimento también funciona sin señal.
 | Permiso | Para qué |
 |---------|----------|
 | `INTERNET`, `ACCESS_NETWORK_STATE` | Hablar con el API y saber cuándo hay red |
-| `CAMERA` | La foto del hallazgo |
+| Cámara del sistema | Captura de evidencia mediante la app de cámara; no requiere permiso de cámara propio |
 | `ACCESS_FINE_LOCATION` | Geolocalizar dónde fue. Se pide **después** de la foto, cuando ya se entiende para qué; si se rechaza, el reporte se envía sin GPS |
 
 ## Pendiente (buenos candidatos a ramas `feature/`)
 
-- Ver el detalle de un reporte ya cerrado con su acción correctiva
-- Firmar la conformidad de entrega de EPP desde el celular
-- Completar inspecciones con checklist desde el celular
+- Firma manuscrita de entrega EPP (el API actual registra conformidad booleana)
 - Notificaciones push cuando te asignan un hallazgo
 
 ## Cómo contribuir

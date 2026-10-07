@@ -12,10 +12,26 @@ class AuthRepository(
 
     suspend fun login(username: String, password: String): UserDto {
         val response = api.login(LoginRequest(username, password))
-        tokens.save(response.access, response.refresh)
-        // La variante del A/B test se guarda al entrar, así el formulario funciona offline.
-        runCatching { api.myVariant() }.getOrNull()?.let { tokens.saveVariant(it.variant) }
+        tokens.startSession(response.access, response.refresh, response.user.id)
         return response.user
+    }
+
+    suspend fun refreshVariant() {
+        try {
+            val owner = tokens.userId()
+            val variant = api.myVariant().variant
+            if (tokens.userId() == owner) tokens.saveVariant(variant)
+        } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            // An inactive experiment or no network leaves the cached/default variant usable.
+        }
+    }
+
+    suspend fun register(body: com.google.gson.JsonObject) = api.register(body)
+
+    suspend fun verify() {
+        val access = tokens.access() ?: error("Inicia sesión para continuar.")
+        api.verify(pe.sst.app.data.remote.VerifyRequest(access))
     }
 
     suspend fun isLoggedIn(): Boolean = tokens.access() != null
@@ -24,5 +40,10 @@ class AuthRepository(
 
     suspend fun logout() = tokens.clear()
 
-    suspend fun me(): UserDto = api.me()
+    suspend fun me(): UserDto {
+        val access = tokens.access()
+        val user = api.me()
+        tokens.saveUser(user.id, access)
+        return user
+    }
 }

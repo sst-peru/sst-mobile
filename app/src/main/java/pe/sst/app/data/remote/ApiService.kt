@@ -2,14 +2,36 @@ package pe.sst.app.data.remote
 
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
-import retrofit2.http.Body
-import retrofit2.http.GET
-import retrofit2.http.Multipart
-import retrofit2.http.POST
-import retrofit2.http.Part
-import retrofit2.http.Query
+import com.google.gson.JsonObject
+import retrofit2.http.*
 
 interface ApiService {
+    @POST("auth/register/")
+    suspend fun register(@Body body: JsonObject): UserDto
+
+    @POST("auth/verify/")
+    suspend fun verify(@Body body: VerifyRequest): JsonObject
+
+    // Paths come exclusively from ResourceCatalog. QueryMap preserves relative URLs and
+    // page numbers, avoiding credentials being forwarded to a pagination URL's host.
+    @GET
+    suspend fun list(@Url path: String, @QueryMap query: Map<String, String>): Paginated<JsonObject>
+
+    @GET
+    suspend fun get(@Url path: String, @QueryMap query: Map<String, String> = emptyMap()): JsonObject
+
+    @POST
+    suspend fun post(@Url path: String, @Body body: JsonObject): JsonObject
+
+    @PUT
+    suspend fun put(@Url path: String, @Body body: JsonObject): JsonObject
+
+    @PATCH
+    suspend fun patch(@Url path: String, @Body body: JsonObject): JsonObject
+
+    @DELETE
+    suspend fun delete(@Url path: String): retrofit2.Response<Unit>
+
 
     @POST("auth/login/")
     suspend fun login(@Body body: LoginRequest): LoginResponse
@@ -21,13 +43,13 @@ interface ApiService {
     suspend fun me(): UserDto
 
     @GET("auth/areas/")
-    suspend fun areas(): Paginated<AreaDto>
+    suspend fun areas(@Query("page") page: Int = 1): Paginated<AreaDto>
 
     @GET("categories/")
-    suspend fun categories(): Paginated<CategoryDto>
+    suspend fun categories(@Query("page") page: Int = 1): Paginated<CategoryDto>
 
     @GET("reports/")
-    suspend fun reports(@Query("status") status: String? = null): Paginated<ReportDto>
+    suspend fun reports(@Query("status") status: String? = null, @Query("page") page: Int = 1): Paginated<ReportDto>
 
     /**
      * Sube un reporte con su foto.
@@ -38,6 +60,7 @@ interface ApiService {
     @Multipart
     @POST("reports/")
     suspend fun createReport(
+        @Tag owner: SessionOwner,
         @Part("client_uuid") clientUuid: RequestBody,
         @Part("kind") kind: RequestBody,
         @Part("severity") severity: RequestBody,
@@ -55,3 +78,6 @@ interface ApiService {
     @GET("experiments/my-variant/")
     suspend fun myVariant(@Query("key") key: String = "report_form"): AssignmentDto
 }
+
+/** Binds offline uploads to the session that owns the local report. */
+data class SessionOwner(val id: Int)

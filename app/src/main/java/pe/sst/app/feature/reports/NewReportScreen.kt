@@ -1,6 +1,11 @@
 package pe.sst.app.feature.reports
 
 import android.app.Application
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,8 +37,15 @@ fun NewReportScreen(
         if (state.saved) onDone()
     }
 
+    if (state.initializing) {
+        pe.sst.app.feature.workspace.Loading()
+        return
+    }
+
+    Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
     when (state.variant) {
         "largo" -> LongReportForm(state = state, viewModel = viewModel, onCancel = onCancel)
         else -> QuickReportForm(state = state, viewModel = viewModel, onCancel = onCancel)
+    }
     }
 }

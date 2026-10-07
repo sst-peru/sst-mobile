@@ -4,15 +4,10 @@ import android.Manifest
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -22,74 +17,45 @@ import coil.compose.AsyncImage
 import com.google.android.gms.location.LocationServices
 import java.io.File
 
-/**
- * Botón de foto + captura de GPS.
- *
- * Pedimos la ubicación junto con la foto, no antes: así el permiso aparece en el momento en
- * que el operario entiende para qué sirve, y si lo rechaza el reporte se envía igual sin GPS.
- */
 @Composable
-fun PhotoPicker(
-    photoPath: String?,
-    onPhoto: (String?) -> Unit,
-    onLocation: (Double?, Double?) -> Unit,
-) {
+fun PhotoPicker(photoPath: String?, onPhoto: (String?) -> Unit, onLocation: (Double?, Double?) -> Unit) {
     val context = LocalContext.current
-    val photoFile = remember { createPhotoFile(context) }
-    val photoUri = remember {
-        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", photoFile)
+    var pendingPath by rememberSaveable { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants.values.any { it }) requestLocation(context, onLocation)
     }
-
-    val locationPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) requestLocation(context, onLocation)
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val path = pendingPath
+        if (success && path != null) {
+            onPhoto(path)
+            locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        } else path?.let { File(it).delete() }
+        pendingPath = null
     }
-
-    val takePicture = rememberLauncherForActivityResult(
-        ActivityResultContracts.TakePicture()
-    ) { success ->
-        if (success) {
-            onPhoto(photoFile.absolutePath)
-            locationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-        }
-    }
-
     Column {
-        Button(
-            onClick = { takePicture.launch(photoUri) },
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-        ) {
-            Text(if (photoPath == null) "Tomar foto" else "Tomar otra foto")
-        }
-
-        if (photoPath != null) {
-            AsyncImage(
-                model = File(photoPath),
-                contentDescription = "Evidencia del hallazgo",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().height(200.dp).padding(top = 12.dp),
-            )
-        } else {
-            Text(
-                "La foto es lo que permite al comité entender el peligro sin ir al lugar.",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-        }
+        Button(onClick = {
+            error = null
+            val directory = File(context.filesDir, "reportes").apply { mkdirs() }
+            val file = File(directory, "reporte_${java.util.UUID.randomUUID()}.jpg")
+            pendingPath = file.absolutePath
+            try {
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                takePicture.launch(uri)
+            } catch (failure: Exception) { error = "No se pudo abrir la cámara. Puedes enviar el reporte sin foto."; pendingPath = null }
+        }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(if (photoPath == null) "Tomar foto" else "Tomar otra foto") }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (photoPath != null) AsyncImage(
+            model = File(photoPath), contentDescription = "Evidencia del hallazgo", contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxWidth().height(200.dp).padding(top = 12.dp),
+        ) else Text("Agrega una foto del peligro para facilitar su revisión.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
     }
-}
-
-private fun createPhotoFile(context: Context): File {
-    val directory = File(context.cacheDir, "fotos").apply { mkdirs() }
-    return File(directory, "reporte_${System.currentTimeMillis()}.jpg")
 }
 
 private fun requestLocation(context: Context, onLocation: (Double?, Double?) -> Unit) {
-    runCatching {
+    try {
         LocationServices.getFusedLocationProviderClient(context).lastLocation
-            .addOnSuccessListener { location ->
-                onLocation(location?.latitude, location?.longitude)
-            }
-    }
+            .addOnSuccessListener { onLocation(it?.latitude, it?.longitude) }
+            .addOnFailureListener { onLocation(null, null) }
+    } catch (_: SecurityException) { onLocation(null, null) }
 }
