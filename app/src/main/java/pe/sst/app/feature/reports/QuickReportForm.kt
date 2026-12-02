@@ -15,6 +15,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
@@ -46,9 +51,11 @@ fun QuickReportForm(
     var step by rememberSaveable { mutableIntStateOf(1) }
 
     Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
-        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        state.catalogError?.let { Text("Catálogos no disponibles. $it", color = MaterialTheme.colorScheme.error) }
-        Text("Paso $step de 3", style = MaterialTheme.typography.labelMedium)
+        Text("REPORTAR UN PELIGRO", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text("Paso $step de 3 · ${when (step) { 1 -> "Identifica"; 2 -> "Clasifica"; else -> "Registra" }}", modifier = Modifier.padding(top = 8.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium)
+        LinearProgressIndicator(progress = { step / 3f }, modifier = Modifier.fillMaxWidth().height(6.dp))
+        pe.sst.app.feature.workspace.ErrorNotice(state.error)
+        if (state.catalogError != null) Text("No pudimos cargar los catálogos. Puedes continuar sin categoría.", modifier = Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         when (step) {
             1 -> {
@@ -89,7 +96,7 @@ fun QuickReportForm(
 
             3 -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Text(
-                    "Una foto y listo",
+                    "Registra lo que viste",
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.padding(vertical = 16.dp),
                 )
@@ -97,6 +104,7 @@ fun QuickReportForm(
                     photoPath = state.photoPath,
                     onPhoto = viewModel::onPhoto,
                     onLocation = viewModel::onLocation,
+                    shareLocation = state.shareLocation,
                 )
                 Text("¿Qué tan grave es?", modifier = Modifier.padding(top = 20.dp, bottom = 6.dp))
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -104,16 +112,17 @@ fun QuickReportForm(
                         FilterChip(
                             selected = state.severity == level,
                             onClick = { viewModel.onSeverity(level) },
-                            label = { Text(level) },
+                            label = { Text(if (level == "CRITICA") "Crítica" else level.lowercase().replaceFirstChar(Char::uppercase)) },
                         )
                     }
                 }
+                AnonymousOption(state.anonymous, !state.saving, viewModel::onAnonymous)
                 Button(
                     onClick = viewModel::save,
                     enabled = !state.saving,
                     modifier = Modifier.fillMaxWidth().padding(top = 24.dp).height(56.dp),
                 ) {
-                    Text(if (state.saving) "Guardando…" else "Enviar reporte")
+                    Text(if (state.saving) "Guardando…" else "Guardar reporte")
                 }
                 Text(
                     "Si no hay señal, el reporte se guarda en el celular y se envía solo cuando vuelva la conexión.",
@@ -125,6 +134,7 @@ fun QuickReportForm(
 
         OutlinedButton(
             onClick = { if (step > 1) step-- else onCancel() },
+            enabled = !state.saving,
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
         ) {
             Text(if (step > 1) "Atrás" else "Cancelar")
@@ -138,11 +148,12 @@ private fun BigChoice(title: String, subtitle: String?, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
         onClick = onClick,
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            subtitle?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+        Row(modifier = Modifier.padding(20.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
             }
+            Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.primary)
         }
     }
 }

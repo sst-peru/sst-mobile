@@ -2,6 +2,8 @@ package pe.sst.app.data.remote
 
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
+import com.google.gson.JsonArray
+import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import retrofit2.http.*
 
@@ -9,8 +11,40 @@ interface ApiService {
     @POST("auth/register/")
     suspend fun register(@Body body: JsonObject): UserDto
 
+    @POST("auth/register-company/")
+    suspend fun registerCompany(@Body body: JsonObject): JsonObject
+
     @POST("auth/verify/")
     suspend fun verify(@Body body: VerifyRequest): JsonObject
+
+    /** Always 204, whether or not the email exists, so accounts can't be enumerated. */
+    @POST("auth/password-reset/")
+    suspend fun passwordReset(@Body body: JsonObject): retrofit2.Response<Unit>
+
+    /** Invalidates every access and refresh token issued to this user (US114). */
+    @POST("auth/logout-all/")
+    suspend fun logoutAll(): retrofit2.Response<Unit>
+
+    @GET("auth/privacy/")
+    suspend fun privacy(): JsonObject
+
+    @PATCH("auth/privacy/")
+    suspend fun updatePrivacy(@Body body: JsonObject): JsonObject
+
+    @POST("auth/privacy/consent/")
+    suspend fun acceptPrivacy(@Body body: JsonObject): JsonObject
+
+    @DELETE("auth/privacy/consent/")
+    suspend fun revokePrivacy(): JsonObject
+
+    @GET("notifications/unread-count/")
+    suspend fun unreadNotifications(): JsonObject
+
+    @GET("notifications/preferences/")
+    suspend fun notificationPreferences(): JsonArray
+
+    @PUT("notifications/preferences/")
+    suspend fun saveNotificationPreferences(@Body body: JsonArray): JsonArray
 
     // Paths come exclusively from ResourceCatalog. QueryMap preserves relative URLs and
     // page numbers, avoiding credentials being forwarded to a pagination URL's host.
@@ -19,6 +53,10 @@ interface ApiService {
 
     @GET
     suspend fun get(@Url path: String, @QueryMap query: Map<String, String> = emptyMap()): JsonObject
+
+    /** Some summaries (pending trainings, signage per area) answer with a bare array. */
+    @GET
+    suspend fun getElement(@Url path: String, @QueryMap query: Map<String, String> = emptyMap()): JsonElement
 
     @POST
     suspend fun post(@Url path: String, @Body body: JsonObject): JsonObject
@@ -68,6 +106,7 @@ interface ApiService {
         @Part("occurred_at") occurredAt: RequestBody,
         @Part("form_variant") formVariant: RequestBody,
         @Part("synced_offline") syncedOffline: RequestBody,
+        @Part("is_anonymous") isAnonymous: RequestBody,
         @Part("area") area: RequestBody?,
         @Part("category") category: RequestBody?,
         @Part("latitude") latitude: RequestBody?,

@@ -1,5 +1,6 @@
 package pe.sst.app.data.repository
 
+import android.webkit.MimeTypeMap
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.CancellationException
@@ -34,6 +35,10 @@ class ReportRepository(
 
     /** Guarda el reporte en el celular. La subida la hace el worker de sincronización. */
     suspend fun enqueue(report: PendingReport) {
+        check(tokens.permissions().canCreate("reports")) { "Tu rol no permite crear reportes. Conéctate para verificar tu cuenta." }
+        pe.sst.app.domain.reportValidation(report.kind, report.severity, report.formVariant, report.description,
+            report.areaId, report.categoryId, report.latitude, report.longitude)?.let { error(it) }
+        report.photoPath?.let { check(File(it).isFile) { "No se encuentra la foto. Vuelve a adjuntarla." } }
         val owner = tokens.userId() ?: error("Conéctate e inicia sesión antes de guardar reportes.")
         dao.insert(report.copy(ownerId = owner))
     }
@@ -77,6 +82,7 @@ class ReportRepository(
                     occurredAt = report.occurredAtIso.toPart(),
                     formVariant = report.formVariant.toPart(),
                     syncedOffline = "true".toPart(),
+                    isAnonymous = report.anonymous.toString().toPart(),
                     area = report.areaId?.toString()?.toPart(),
                     category = report.categoryId?.toString()?.toPart(),
                     latitude = report.latitude?.let { String.format(Locale.US, "%.6f", it).toPart() },
@@ -87,13 +93,22 @@ class ReportRepository(
                         MultipartBody.Part.createFormData(
                             "photo",
                             file.name,
-                            file.asRequestBody("image/jpeg".toMediaTypeOrNull()),
+                            file.asRequestBody((MimeTypeMap.getSingleton()
+                                .getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT))
+                                ?: "application/octet-stream").toMediaTypeOrNull()),
                         )
                     },
                 )
                 dao.markUploaded(report.clientUuid)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
+                if (error is HttpException && error.code() == 409) {
+                    // The uuid already belongs to another person's report: it is not a retry of
+                    // ours, so the report goes out again under a fresh identifier.
+                    dao.replaceUuid(report.clientUuid, java.util.UUID.randomUUID().toString())
+                    allOk = false
+                    continue
+                }
                 val retryable = error is java.io.IOException || (error is HttpException && (error.code() == 401 || error.code() == 429 || error.code() >= 500))
                 dao.markFailed(report.clientUuid, error.userMessage(), retryable)
                 if (retryable) allOk = false

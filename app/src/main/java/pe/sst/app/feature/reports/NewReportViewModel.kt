@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import pe.sst.app.AppContainer
@@ -30,6 +31,8 @@ data class NewReportState(
     val photoPath: String? = null,
     val latitude: Double? = null,
     val longitude: Double? = null,
+    val anonymous: Boolean = false,
+    val shareLocation: Boolean = true,
     val areas: List<AreaDto> = emptyList(),
     val categories: List<CategoryDto> = emptyList(),
     val saving: Boolean = false,
@@ -49,7 +52,8 @@ class NewReportViewModel(
     init {
         viewModelScope.launch {
             kotlinx.coroutines.withTimeoutOrNull(2500) { container.authRepository.refreshVariant() }
-            _state.update { it.copy(variant = container.authRepository.currentVariant(), initializing = false) }
+            val shareLocation = container.tokenStore.locationSharing.first()
+            _state.update { it.copy(variant = container.authRepository.currentVariant(), shareLocation = shareLocation, initializing = false) }
             // Los catálogos pueden fallar sin señal: el formulario rápido funciona sin ellos.
             runCatching { container.reportRepository.areas() }
                 .onSuccess { areas -> _state.update { it.copy(areas = areas) } }
@@ -67,7 +71,8 @@ class NewReportViewModel(
     fun onCategory(value: Int?) = _state.update { it.copy(categoryId = value) }
     fun onPhoto(path: String?) = _state.update { it.copy(photoPath = path) }
     fun onLocation(lat: Double?, lon: Double?) =
-        _state.update { it.copy(latitude = lat, longitude = lon) }
+        _state.update { if (it.shareLocation) it.copy(latitude = lat, longitude = lon) else it }
+    fun onAnonymous(value: Boolean) = _state.update { it.copy(anonymous = value) }
 
     /**
      * Guarda el reporte en el celular y dispara la sincronización.
@@ -78,6 +83,14 @@ class NewReportViewModel(
     fun save() {
         val current = _state.value
         if (current.saving || current.saved) return
+        val validation = pe.sst.app.domain.reportValidation(current.kind, current.severity, current.variant,
+            current.description, current.areaId, current.categoryId, current.latitude, current.longitude)
+            ?: when {
+                current.areaId != null && current.areas.none { it.id == current.areaId } -> "Selecciona un área disponible."
+                current.categoryId != null && current.categories.none { it.id == current.categoryId && it.kind == current.kind } -> "La categoría no corresponde al tipo de peligro."
+                else -> null
+            }
+        if (validation != null) { _state.update { it.copy(error = validation) }; return }
         _state.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
             try {
@@ -86,7 +99,7 @@ class NewReportViewModel(
                         clientUuid = UUID.randomUUID().toString(),
                         kind = current.kind,
                         severity = current.severity,
-                        description = current.description,
+                        description = current.description.trim(),
                         areaId = current.areaId,
                         categoryId = current.categoryId,
                         latitude = current.latitude,
@@ -94,6 +107,7 @@ class NewReportViewModel(
                         photoPath = current.photoPath,
                         occurredAtIso = Instant.now().toString(),
                         formVariant = current.variant,
+                        anonymous = current.anonymous,
                     )
                 )
                 ReportSyncWorker.enqueue(getApplication())

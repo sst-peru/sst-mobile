@@ -12,7 +12,7 @@ class AuthInterceptor(
     private val refreshService: () -> ApiService,
 ) : Interceptor {
     private val refreshLock = Any()
-    private val publicPaths = setOf("login", "register", "refresh", "verify")
+    private val publicPaths = setOf("login", "register", "register-company", "refresh", "verify", "password-reset")
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()

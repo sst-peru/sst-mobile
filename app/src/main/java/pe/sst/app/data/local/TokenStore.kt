@@ -19,11 +19,39 @@ class TokenStore(private val context: Context) {
     private val accessKey = stringPreferencesKey("access")
     private val refreshKey = stringPreferencesKey("refresh")
     private val userKey = stringPreferencesKey("user_id")
+    private val roleKey = stringPreferencesKey("role")
+    val permissions = context.dataStore.data.map {
+        pe.sst.app.domain.AccessPolicy(it[roleKey], it[userKey]?.toIntOrNull())
+    }
+    suspend fun permissions() = permissions.first()
     val userIds = context.dataStore.data.map { it[userKey]?.toIntOrNull() }
     val session = context.dataStore.data.map { it[accessKey] != null }
 
-    suspend fun saveUser(id: Int, expectedAccess: String?) {
-        context.dataStore.edit { if (it[accessKey] == expectedAccess && expectedAccess != null) it[userKey] = id.toString() }
+    private val privacyKey = stringPreferencesKey("privacy_accepted")
+    private val locationKey = stringPreferencesKey("location_sharing")
+
+    /** null until the server has answered once: offline sessions are not blocked from reporting. */
+    val privacyAccepted = context.dataStore.data.map { it[privacyKey]?.toBooleanStrictOrNull() }
+    val locationSharing = context.dataStore.data.map { it[locationKey]?.toBooleanStrictOrNull() ?: true }
+
+    suspend fun saveUser(id: Int, role: String, expectedAccess: String?, privacyAccepted: Boolean? = null, locationSharing: Boolean? = null) {
+        context.dataStore.edit {
+            if (it[accessKey] == expectedAccess && expectedAccess != null) {
+                it[userKey] = id.toString()
+                it[roleKey] = role
+                privacyAccepted?.let { value -> it[privacyKey] = value.toString() }
+                locationSharing?.let { value -> it[locationKey] = value.toString() }
+            }
+        }
+    }
+
+    suspend fun savePrivacy(accepted: Boolean, locationSharing: Boolean) {
+        context.dataStore.edit {
+            if (it[accessKey] != null) {
+                it[privacyKey] = accepted.toString()
+                it[locationKey] = locationSharing.toString()
+            }
+        }
     }
     data class Snapshot(val access: String?, val refresh: String?, val userId: Int?)
     suspend fun snapshot(): Snapshot = context.dataStore.data.first().let {
@@ -36,12 +64,15 @@ class TokenStore(private val context: Context) {
 
     private val variantKey = stringPreferencesKey("form_variant")
 
-    suspend fun startSession(access: String, refresh: String, userId: Int) {
+    suspend fun startSession(access: String, refresh: String, userId: Int, role: String, privacyAccepted: Boolean? = null, locationSharing: Boolean? = null) {
         context.dataStore.edit { prefs ->
             prefs.clear()
             prefs[accessKey] = access
             prefs[refreshKey] = refresh
             prefs[userKey] = userId.toString()
+            prefs[roleKey] = role
+            privacyAccepted?.let { prefs[privacyKey] = it.toString() }
+            locationSharing?.let { prefs[locationKey] = it.toString() }
         }
     }
 

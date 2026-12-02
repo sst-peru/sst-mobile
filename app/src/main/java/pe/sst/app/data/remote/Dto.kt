@@ -29,6 +29,9 @@ data class UserDto(
     val dni: String? = null,
     val phone: String? = null,
     val company: Int? = null,
+    @SerializedName("has_accepted_privacy_policy") val hasAcceptedPrivacyPolicy: Boolean? = null,
+    @SerializedName("location_sharing") val locationSharing: Boolean? = null,
+    @SerializedName("company_is_demo") val companyIsDemo: Boolean? = null,
 )
 
 data class AreaDto(val id: Int, val name: String)

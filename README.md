@@ -20,8 +20,25 @@ La URL por defecto es `http://10.0.2.2:8000/api/v1/`. Para cambiarla define
 En un celular físico usa la IP de tu PC y agrégala a `ALLOWED_HOSTS` del backend.
 HTTP se permite solo en debug; configura una URL HTTPS para release.
 
-La app incluye reportes, IPERC, EPP, inspecciones, áreas, categorías, experimentos,
-indicadores, registro y perfil. Consulta la [cobertura y validación manual](docs/INTEGRACION_API.md).
+La app cubre los módulos de `sst-api`, agrupados en el inicio:
+
+- **Hallazgos y accidentes:** reportes (con opción anónima), accidentes e incidentes con
+  investigación, aviso al MTPE y cierre, medidas correctivas y enfermedades ocupacionales.
+- **Riesgos y agentes:** matrices y entradas IPERC, monitoreo y mediciones de agentes,
+  mapas de riesgos (solo consulta) y señalización.
+- **EPP, inspecciones y capacitación:** entregas con conformidad, programaciones e
+  inspecciones (con hallazgo generado), capacitaciones con asistencia, inducciones y simulacros.
+- **Documentos y plan anual:** documentos del SGSST con versiones, publicación y constancia
+  de recepción; plan anual con actividades y avance.
+- **Comité, contratistas y permisos:** comité, integrantes, actas, acuerdos, elecciones;
+  contratistas, sus documentos y permisos de trabajo de alto riesgo con autorización.
+- **Cuenta:** registro por RUC, registro de empresa, recuperación de contraseña, privacidad
+  y ubicación, avisos y preferencias, datos de la empresa y cierre de sesión en todos los
+  dispositivos. Gestión: usuarios, auditoría e indicadores.
+
+Casi todos los módulos se declaran en `ResourceCatalog` (campos, filtros, acciones) y los
+permisos por rol en `domain/AccessPolicy`, que replica las reglas del backend.
+Consulta la [cobertura y validación manual](docs/INTEGRACION_API.md).
 
 ## Estructura
 
@@ -70,7 +87,9 @@ entrar, de modo que el experimento también funciona sin señal.
 ## Pendiente (buenos candidatos a ramas `feature/`)
 
 - Firma manuscrita de entrega EPP (el API actual registra conformidad booleana)
-- Notificaciones push cuando te asignan un hallazgo
+- Notificaciones push: el backend ya expone `notifications/devices/`; falta integrar Firebase
+- Subida de archivos: plano del mapa de riesgos, documento firmado y archivos de contratistas
+- Exportaciones a Excel/PDF (`exports/`), pensadas hoy para el panel web
 
 ## Cómo contribuir
 

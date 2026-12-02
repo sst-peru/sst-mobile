@@ -40,7 +40,7 @@ fun LongReportForm(
         state.catalogError?.let { Text("Catálogos no disponibles. $it", color = MaterialTheme.colorScheme.error) }
         Text("Nuevo reporte", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Complete todos los campos",
+            "Completa el área, la categoría y la descripción.",
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(bottom = 16.dp),
         )
@@ -84,22 +84,24 @@ fun LongReportForm(
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
         )
 
-        Text("Evidencia fotográfica", modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
+        Text("Evidencia fotográfica · opcional", modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
         PhotoPicker(
             photoPath = state.photoPath,
             onPhoto = viewModel::onPhoto,
             onLocation = viewModel::onLocation,
+            shareLocation = state.shareLocation,
         )
 
+        AnonymousOption(state.anonymous, !state.saving, viewModel::onAnonymous)
         Button(
             onClick = viewModel::save,
-            enabled = !state.saving && state.areaId != null && state.description.isNotBlank(),
+            enabled = !state.saving,
             modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
         ) {
             Text(if (state.saving) "Guardando…" else "Registrar reporte")
         }
 
-        OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        OutlinedButton(onClick = onCancel, enabled = !state.saving, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Text("Cancelar")
         }
     }

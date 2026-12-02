@@ -33,6 +33,7 @@ data class PendingReport(
     val uploaded: Boolean = false,
     @androidx.room.ColumnInfo(defaultValue = "-1") val ownerId: Int = -1,
     @androidx.room.ColumnInfo(defaultValue = "1") val retryable: Boolean = true,
+    @androidx.room.ColumnInfo(defaultValue = "0") val anonymous: Boolean = false,
 )
 
 @Dao
@@ -63,9 +64,13 @@ interface PendingReportDao {
 
     @Query("UPDATE pending_reports SET retryable = 1, lastError = NULL WHERE ownerId = :ownerId AND uploaded = 0")
     suspend fun retry(ownerId: Int)
+
+    /** The server rejects a uuid already used by someone else; a fresh one makes it a new report. */
+    @Query("UPDATE pending_reports SET clientUuid = :newUuid WHERE clientUuid = :oldUuid AND uploaded = 0")
+    suspend fun replaceUuid(oldUuid: String, newUuid: String)
 }
 
-@Database(entities = [PendingReport::class], version = 2)
+@Database(entities = [PendingReport::class], version = 3)
 abstract class SstDatabase : RoomDatabase() {
     abstract fun pendingReports(): PendingReportDao
 }

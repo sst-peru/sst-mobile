@@ -2,6 +2,8 @@ package pe.sst.app.feature.reports
 
 import android.app.Application
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.imePadding
@@ -42,7 +44,7 @@ fun NewReportScreen(
         return
     }
 
-    Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
     when (state.variant) {
         "largo" -> LongReportForm(state = state, viewModel = viewModel, onCancel = onCancel)
         else -> QuickReportForm(state = state, viewModel = viewModel, onCancel = onCancel)

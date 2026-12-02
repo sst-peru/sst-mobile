@@ -7,6 +7,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -21,6 +24,8 @@ import androidx.compose.ui.platform.LocalContext
 
 @Composable
 fun ResourceListScreen(container: AppContainer, resource: Resource, onBack: () -> Unit, onOpen: (String) -> Unit, onCreate: () -> Unit) {
+    val access = LocalAccess.current
+    if (!access.canRead(resource.key)) { AccessDenied(onBack); return }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var rows by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
@@ -58,25 +63,26 @@ fun ResourceListScreen(container: AppContainer, resource: Resource, onBack: () -
     }
     LaunchedEffect(resource.key, appliedFilters, reload) { load() }
     LaunchedEffect(resource.key, reload) {
-        try { relations = loadRelations(container.workspaceRepository, resource.filters); relationError = null }
+        try { relations = loadRelations(container.workspaceRepository, resource.filters, access); relationError = null }
         catch (failure: Exception) { relationError = failure.userMessage() }
     }
     Page(resource.title, onBack, actions = {
-        TextButton(onClick = { reload++ }, enabled = !busy) { Text("Actualizar") }
+        IconButton(onClick = { reload++ }, enabled = !busy) { Icon(Icons.Outlined.Refresh, "Actualizar") }
     }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
             item {
                 Text(resource.description, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onCreate) { Text(if (resource.key == "reports") "Reportar" else "Crear") }
-                    if (resource.filters.isNotEmpty() || resource.searchable) OutlinedButton(onClick = { filtersOpen = !filtersOpen }) { Text("Filtros") }
+                if (!access.canEdit(resource.key)) Text("Solo consulta", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (access.canCreate(resource.key)) Button(onClick = onCreate) { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(if (resource.key == "reports") "Reportar" else "Crear") }
+                    if (resource.filters.isNotEmpty() || resource.searchable) OutlinedButton(onClick = { filtersOpen = !filtersOpen }) { Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Filtros") }
                 }
             }
             if (filtersOpen) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ErrorNotice(relationError) { reload++ }
                     if (resource.searchable) OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Buscar") }, modifier = Modifier.fillMaxWidth())
-                    resource.filters.forEach { field ->
+                    resource.filters.filter { it.relation == null || access.canRead(it.relation) }.forEach { field ->
                         val options = field.relation?.let { key -> relations[key].orEmpty().map { ResourceCatalog.get(key).id(it) to ResourceCatalog.get(key).title(it) } } ?: field.choices
                         Selection(field.label, filters.text(field.key), listOf("" to "Todos") + options, !busy) { value ->
                             filterJson = filters.deepCopy().apply { addProperty(field.key, value) }.toString()
@@ -126,18 +132,33 @@ fun ResourceListScreen(container: AppContainer, resource: Resource, onBack: () -
             }
             item { ErrorNotice(error) { load() } }
             if (!busy && error == null && rows.isEmpty()) item {
-                Text("No hay registros para mostrar. Crea uno o cambia los filtros.", modifier = Modifier.padding(vertical = 24.dp))
+                Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(resourceIcon(resource.key), null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.outline)
+                    Text("Nada por aquí todavía", style = MaterialTheme.typography.titleMedium)
+                    Text("Los registros aparecerán en este espacio.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (appliedFilters != "{}") TextButton(onClick = { filterJson = "{}"; appliedFilters = "{}"; search = "" }) { Text("Quitar filtros") }
+                }
             }
             if (rows.isNotEmpty()) item { Text("${rows.size} de $total registros", style = MaterialTheme.typography.labelLarge) }
             items(rows, key = { resource.id(it) }) { row ->
-                Card(onClick = { onOpen(resource.id(row)) }, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(resource.title(row), style = MaterialTheme.typography.titleMedium)
-                        listOf("status", "severity", "area_name", "risk_level", "due_date", "expires_at", "stock", "frequency", "description").forEach { key ->
-                            if (row.has(key) && row.text(key).isNotBlank()) Text("${labelFor(key)}: ${displayValue(row[key])}", maxLines = 2)
+                Card(onClick = { onOpen(resource.id(row)) }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(resourceIcon(resource.key), null, tint = MaterialTheme.colorScheme.primary)
+                            Text(resource.title(row), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            Icon(Icons.Outlined.ChevronRight, "Ver detalle", tint = MaterialTheme.colorScheme.outline)
                         }
-                        if (row.text("is_expired") == "true" || row.text("is_overdue") == "true") Text("Fuera de plazo", color = MaterialTheme.colorScheme.error)
-                        Text("Ver detalle", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("status", "severity").forEach { key -> if (row.text(key).isNotBlank()) StatusBadge(row.text(key), row.text("${key}_display")) }
+                        }
+                        resource.summary.forEach { key ->
+                            if (row.text(key).isNotBlank()) Text(
+                                if (key in setOf("description", "suggestion")) displayValue(row[key]) else "${labelFor(key)} · ${displayValue(row[key])}",
+                                maxLines = 2, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        warnings.filter { (key, _) -> row.text(key) == "true" }.map { it.second }.distinct().forEach {
+                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
             }
@@ -159,6 +180,8 @@ fun ResourceListScreen(container: AppContainer, resource: Resource, onBack: () -
 
 @Composable
 fun ResourceEditScreen(container: AppContainer, resource: Resource, id: String?, onBack: () -> Unit, onSaved: () -> Unit) {
+    val access = LocalAccess.current
+    if (!(if (id == null) access.canCreate(resource.key) else access.canEdit(resource.key))) { AccessDenied(onBack); return }
     val scope = rememberCoroutineScope()
     var initial by remember { mutableStateOf<JsonObject?>(null) }
     var relations by remember { mutableStateOf<Map<String, List<JsonObject>>>(emptyMap()) }
@@ -171,7 +194,7 @@ fun ResourceEditScreen(container: AppContainer, resource: Resource, id: String?,
         loading = true; error = null
         try {
             initial = id?.let { container.workspaceRepository.get(resource.detail(it)) }
-            relations = loadRelations(container.workspaceRepository, resource.fields)
+            relations = loadRelations(container.workspaceRepository, resource.fields, access)
             loaded = true
         } catch (failure: Exception) { error = failure.userMessage() }
         finally { loading = false }
@@ -185,7 +208,7 @@ fun ResourceEditScreen(container: AppContainer, resource: Resource, id: String?,
                 scope.launch {
                     try {
                         if (id == null) container.workspaceRepository.create(resource.path, body)
-                        else container.workspaceRepository.update(resource.detail(id), body, replace = true)
+                        else container.workspaceRepository.update(resource.detail(id), body, replace = !resource.partialUpdate)
                         onSaved()
                     } catch (failure: Exception) { error = failure.userMessage() }
                     finally { busy = false }
@@ -196,7 +219,12 @@ fun ResourceEditScreen(container: AppContainer, resource: Resource, id: String?,
 }
 
 @Composable
-fun ResourceDetailScreen(container: AppContainer, resource: Resource, id: String, onBack: () -> Unit, onEdit: () -> Unit, onResults: () -> Unit, onComplete: () -> Unit) {
+fun ResourceDetailScreen(
+    container: AppContainer, resource: Resource, id: String, onBack: () -> Unit, onEdit: () -> Unit,
+    onResults: () -> Unit, onComplete: () -> Unit, onView: (path: String, title: String) -> Unit,
+) {
+    val access = LocalAccess.current
+    if (!access.canRead(resource.key)) { AccessDenied(onBack); return }
     val scope = rememberCoroutineScope()
     var record by remember { mutableStateOf<JsonObject?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -205,33 +233,46 @@ fun ResourceDetailScreen(container: AppContainer, resource: Resource, id: String
     var message by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var deletePrompt by remember { mutableStateOf(false) }
-    var action by remember { mutableStateOf<String?>(null) }
-    var canManage by remember { mutableStateOf(false) }
+    var action by remember { mutableStateOf<ResourceAction?>(null) }
+    var actionRelations by remember { mutableStateOf<Map<String, List<JsonObject>>>(emptyMap()) }
+    var actionLoading by remember { mutableStateOf(false) }
     LaunchedEffect(resource.key, id, reload) {
         loading = true; error = null
         try { record = container.workspaceRepository.get(resource.detail(id)) }
         catch (failure: Exception) { error = failure.userMessage() }
         finally { loading = false }
     }
-    LaunchedEffect(Unit) {
-        try { canManage = container.authRepository.me().role in setOf("SUPERVISOR", "COMITE", "ADMIN") }
-        catch (failure: Exception) { if (failure is kotlinx.coroutines.CancellationException) throw failure }
+    LaunchedEffect(action) {
+        val selected = action ?: return@LaunchedEffect
+        val row = record ?: return@LaunchedEffect
+        actionLoading = true
+        try { actionRelations = loadRelations(container.workspaceRepository, selected.fields(row), access) }
+        catch (failure: Exception) { error = failure.userMessage() }
+        finally { actionLoading = false }
     }
-    fun perform(name: String, body: JsonObject = JsonObject()) {
+    fun perform(selected: ResourceAction, form: JsonObject) {
+        val row = record ?: return
         busy = true; error = null; message = null
         scope.launch {
             try {
-                if (name == "acknowledge") container.workspaceRepository.update(resource.detail(id), JsonObject().apply { addProperty("acknowledged", true) })
-                else container.workspaceRepository.action("${resource.detail(id)}$name/", body)
+                if (resource.key == "deliveries" && selected.name == "acknowledge")
+                    container.workspaceRepository.update(resource.detail(id), JsonObject().apply { addProperty("acknowledged", true) })
+                else container.workspaceRepository.action("${resource.detail(id)}${selected.name}/", selected.body(row, form))
                 action = null
-                message = if (name == "generate-next") "Siguiente inspección generada. Puedes verla en Inspecciones." else "Cambios guardados."
+                message = selected.done
                 reload++
             } catch (failure: Exception) { error = failure.userMessage() }
             finally { busy = false }
         }
     }
+    val acknowledgeDelivery = remember {
+        ResourceAction("acknowledge", "Confirmar recepción", { row, policy -> policy.canAcknowledge(row.text("worker").toIntOrNull()) && row.text("acknowledged") != "true" },
+            confirm = "Confirmo que recibí los equipos indicados.", done = "Recepción confirmada.")
+    }
+    val actions = resource.actions + if (resource.key == "deliveries") listOf(acknowledgeDelivery) else emptyList()
     Page(resource.title, if (busy) null else onBack, actions = {
-        TextButton(enabled = !busy && record != null, onClick = onEdit) { Text("Editar") }
+        val row = record
+        if (access.canEdit(resource.key) && row != null && resource.editableWhen(row)) TextButton(enabled = !busy, onClick = onEdit) { Text("Editar") }
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             ErrorNotice(error) { reload++ }
@@ -239,19 +280,19 @@ fun ResourceDetailScreen(container: AppContainer, resource: Resource, id: String
             if (loading) Loading()
             record?.let { row ->
                 Text(resource.title(row), style = MaterialTheme.typography.headlineSmall)
-                if (resource.key == "reports" && canManage) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(enabled = !busy, onClick = { action = "assign" }) { Text("Asignar") }
-                        OutlinedButton(enabled = !busy, onClick = { action = "close" }) { Text("Cerrar") }
-                    }
-                    OutlinedButton(enabled = !busy, onClick = { action = "change-status" }) { Text("Cambiar estado") }
+                actions.filter { it.visible(row, access) }.forEachIndexed { index, candidate ->
+                    if (index == 0) Button(enabled = !busy, onClick = { error = null; action = candidate }, modifier = Modifier.fillMaxWidth()) { Text(candidate.label) }
+                    else OutlinedButton(enabled = !busy, onClick = { error = null; action = candidate }, modifier = Modifier.fillMaxWidth()) { Text(candidate.label) }
                 }
-                if (resource.key == "schedules") Button(enabled = !busy, onClick = { action = "generate-next" }) { Text("Generar siguiente inspección") }
-                if (resource.key == "inspections" && row.text("status") != "REALIZADA") Button(onClick = onComplete, enabled = !busy) { Text("Completar inspección") }
-                if (resource.key == "deliveries" && row.text("acknowledged") != "true") Button(enabled = !busy, onClick = { action = "acknowledge" }) { Text("Confirmar recepción") }
+                if (resource.key == "inspections" && access.canAction("inspections", "complete") && row.text("status") != "REALIZADA") Button(onClick = onComplete, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Completar inspección") }
                 if (resource.key == "experiments") Button(onClick = onResults) { Text("Ver resultados y mi variante") }
-                RecordDetails(row)
-                OutlinedButton(enabled = !busy, onClick = { deletePrompt = true }) { Text("Eliminar registro", color = MaterialTheme.colorScheme.error) }
+                resource.views.filter { it.visible(row, access) }.forEach { view ->
+                    TextButton(enabled = !busy, onClick = { onView("${resource.detail(id)}${view.name}/", view.label) }) { Text(view.label) }
+                }
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { RecordDetails(row) }
+                }
+                if (access.canDelete(resource.key)) OutlinedButton(enabled = !busy, onClick = { deletePrompt = true }) { Text("Eliminar registro", color = MaterialTheme.colorScheme.error) }
             }
         }
     }
@@ -267,20 +308,24 @@ fun ResourceDetailScreen(container: AppContainer, resource: Resource, id: String
             }
         }) { Text("Eliminar") } }, dismissButton = { TextButton(enabled = !busy, onClick = { deletePrompt = false }) { Text("Cancelar") } },
     )
-    action?.let { name ->
-        val title = when (name) { "assign" -> "Asignar responsable"; "close" -> "Cerrar reporte"; "change-status" -> "Cambiar estado"; "acknowledge" -> "Confirmar recepción"; else -> "Generar siguiente inspección" }
-        val fields = when (name) {
-            "assign" -> listOf(Field("assigned_to", "ID del responsable", InputType.INTEGER, true, min = 1, help = "Solicita el ID al administrador."), Field("note", "Comentario", InputType.LONG_TEXT))
-            "close" -> listOf(Field("closure_note", "Acción correctiva aplicada", InputType.LONG_TEXT, true))
-            "change-status" -> listOf(Field("status", "Estado", required = true, choices = reportStatuses), Field("note", "Comentario", InputType.LONG_TEXT))
-            else -> emptyList()
-        }
-        AlertDialog(onDismissRequest = { if (!busy) action = null }, title = { Text(title) }, text = {
+    val selected = action
+    val row = record
+    if (selected != null && row != null) {
+        val fields = remember(selected, row) { selected.fields(row) }
+        AlertDialog(onDismissRequest = { if (!busy) action = null }, title = { Text(selected.label) }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ErrorNotice(error)
-                if (fields.isEmpty()) Text(if (name == "acknowledge") "Confirmo que recibí los equipos indicados." else "Se creará una nueva inspección según la frecuencia de esta programación.")
-                FormEditor(fields, null, emptyMap(), busy, "Confirmar") { perform(name, it) }
+                if (selected.confirm.isNotBlank()) Text(selected.confirm)
+                if (actionLoading) Loading()
+                else FormEditor(fields, null, actionRelations, busy, "Confirmar") { perform(selected, it) }
             }
         }, confirmButton = {}, dismissButton = { TextButton(enabled = !busy, onClick = { action = null; error = null }) { Text("Cancelar") } })
     }
 }
+
+/** Flags that deserve attention in a list, by the computed field that raises them. */
+private val warnings = listOf(
+    "is_expired" to "Fuera de plazo", "is_overdue" to "Fuera de plazo", "overdue" to "Fuera de plazo",
+    "notice_overdue" to "Aviso al MTPE fuera de plazo", "exceeds_limit" to "Supera el límite permisible",
+    "is_observed" to "Observada: requiere atención",
+)

@@ -1,0 +1,3 @@
+Herramienta: image_gen integrada. Imagen sintética para pruebas, no evidencia de un incidente real.
+
+Use case: photorealistic-natural. Create a single realistic smartphone evidence photograph for a fictional workplace safety app demo: empty construction warehouse corridor, gray concrete floor with a visibly wet puddle across the walking path, bucket off to the side, shelving and stacked supplies in background, no warning cone and no people. Natural overhead warehouse light, ordinary documentary snapshot, landscape 4:3. The wet unmarked floor is the main subject, clearly visible and understandable. No injury, no logos, no text, no watermark. This is a simulated example of an unsafe condition, not an actual incident.

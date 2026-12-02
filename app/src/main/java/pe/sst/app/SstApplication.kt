@@ -23,13 +23,17 @@ class AppContainer(application: Application) {
             db.execSQL("ALTER TABLE pending_reports ADD COLUMN ownerId INTEGER NOT NULL DEFAULT -1")
             db.execSQL("ALTER TABLE pending_reports ADD COLUMN retryable INTEGER NOT NULL DEFAULT 1")
         }
+    }, object : androidx.room.migration.Migration(2, 3) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE pending_reports ADD COLUMN anonymous INTEGER NOT NULL DEFAULT 0")
+        }
     }).build()
 
     val tokenStore = TokenStore(application)
     private val api = ApiClient.create(tokenStore)
 
     val reportRepository = ReportRepository(api, database.pendingReports(), tokenStore)
-    val workspaceRepository = WorkspaceRepository(api)
+    val workspaceRepository = WorkspaceRepository(api, tokenStore)
     val authRepository = AuthRepository(api, tokenStore)
 }
 
