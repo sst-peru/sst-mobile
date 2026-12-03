@@ -5,11 +5,20 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// Debug: API local (10.0.2.2 es la IP con la que el emulador ve el localhost de tu PC).
 val apiBaseUrl = providers.gradleProperty("apiBaseUrl")
     .orElse("http://10.0.2.2:8000/api/v1/").get()
+// Release: API publicado en Azure; solo HTTPS porque el release no permite tráfico en claro.
+val releaseApiBaseUrl = providers.gradleProperty("releaseApiBaseUrl")
+    .orElse("https://resguardo-api.blackbay-ee3031c7.canadacentral.azurecontainerapps.io/api/v1/").get()
 require(apiBaseUrl.endsWith("/") && (apiBaseUrl.startsWith("http://") || apiBaseUrl.startsWith("https://"))) {
     "apiBaseUrl debe ser una URL HTTP(S) con barra final."
 }
+require(releaseApiBaseUrl.endsWith("/") && releaseApiBaseUrl.startsWith("https://")) {
+    "releaseApiBaseUrl debe ser una URL HTTPS con barra final."
+}
+
+fun String.asBuildConfig() = "\"${replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
 android {
     namespace = "pe.sst.app"
@@ -19,21 +28,23 @@ android {
         applicationId = "pe.sst.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        // 10.0.2.2 es la IP con la que el emulador ve el localhost de tu PC.
-        buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
     }
 
     buildTypes {
         debug {
             isMinifyEnabled = false
+            buildConfigField("String", "API_BASE_URL", apiBaseUrl.asBuildConfig())
         }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            buildConfigField("String", "API_BASE_URL", releaseApiBaseUrl.asBuildConfig())
+            // APK de distribución directa (landing). Se firma con la clave de depuración; para
+            // publicar en Google Play se reemplaza por una clave de release propia.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
